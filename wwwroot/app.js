@@ -129,7 +129,7 @@ async function loadHealth() {
     const { ok, body } = await fetchJson('/api/health', 60000);
     if (!ok || !body || body.status !== 'ok') throw new Error('health unavailable');
     limits = body;
-    setVitals('live', `单文件 ≤ ${fmtBytes(body.maxFileBytes)} · 上限 ${maxSegments()} 段`);
+    setVitals('live', `Ready`);
     if (!busy && !selectedFile) els.dropMeta.textContent = idleMeta();
     renderPlan();
   } catch {
