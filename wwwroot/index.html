@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>投影加载器 · Base64 分段</title>
+  <title>投影便携分段</title>
   <meta name="description" content="上传 .litematic 投影文件，转换为 Base64，并按每段字符数拆成最多 16 段。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2315191c'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h11' stroke='%23f5f6f3' stroke-width='2.4' stroke-linecap='square'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/app.css">
@@ -15,7 +15,7 @@
 
     <header class="masthead">
       <p class="wordmark">
-        投影加载器
+        投影便携分段工具
         <span class="wordmark-sub">羽间筑趣出品</span>
       </p>
       <p class="vitals" id="vitals">
@@ -24,8 +24,7 @@
       </p>
     </header>
 
-    <p class="thesis">上传投影，取出 Base64 分段</p>
-    <p class="lede">选定一个 .litematic 文件，服务器会将它转成 Base64；再按你填写的每段字符数切开，最多 16 段。</p>
+    <p class="lede">适用于网易版我的世界投影加载器模组，组件码<code>6905404</code>，<a href="https://github.com/Fandet/StructureLoader/">模组源代码</a></p>
 
     <section class="ticket" id="ticket" aria-label="投影转换">
 
@@ -33,14 +32,14 @@
         <label class="drop" id="drop">
           <input class="sr-only" type="file" id="file" accept=".litematic">
           <span class="drop-icon" aria-hidden="true"></span>
-          <span class="drop-main" id="dropMain">拖入 .litematic，或点击选择</span>
+          <span class="drop-main" id="dropMain">拖入文件或点击选择</span>
           <span class="drop-meta" id="dropMeta">投影大小需 ≤ 1 MiB</span>
         </label>
 
         <div class="settings">
           <div class="setting-row">
             <label class="field-label" for="chars">每段字符数</label>
-            <input class="chars" id="chars" type="number" inputmode="numeric" min="1" step="1" value="100000" autocomplete="off">
+            <input class="chars" id="chars" type="number" inputmode="numeric" min="1" step="1" value="5000" autocomplete="off">
           </div>
           <p class="plan" id="plan" aria-live="polite">最多 16 段 · 选择文件后预览分段</p>
           <button class="plan-fix" id="planFix" type="button" hidden></button>
@@ -77,7 +76,7 @@
     </section>
 
     <footer class="foot">
-      <code>由Syfice为羽间筑趣制作 · <a href="https://github.com/Sy4ce/paster-webapp/">源代码</a></code>
+      <code>由<a href="https://s.zone.sx/">Syfice</a>为羽间筑趣制作。<a href="https://github.com/Sy4ce/paster-webapp/">网站源代码</a></code>
     </footer>
 
   </div>
