@@ -1,7 +1,7 @@
 /* =========================================================================
-   Paster — 行李寄存 / claim-ticket styling.
-   Cool grey ticket stock, printed-form hairline structure, and one bold
-   object: the split-flap countdown that physically counts the file down.
+   投影加载器 — a projection conversion ticket.
+   Cool grey ticket stock, printed-form hairline structure, and a stack of
+   tear-off stubs, one per Base64 segment.
    ========================================================================= */
 
 :root {
@@ -11,8 +11,6 @@
   --ink-2: #5b6469;
   --rule: #b6bcb6;
   --stamp: #a32b1e;
-  --panel: #1b2226;
-  --panel-2: #12171a;
   --live: #2e7d52;
   --display: "Bahnschrift SemiCondensed", "Bahnschrift", "DIN Alternate", "Arial Narrow",
     "Helvetica Neue", "Microsoft YaHei", sans-serif;
@@ -44,8 +42,9 @@ body {
 }
 
 a {
-   text-decoration: none
+  text-decoration: none;
 }
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -63,7 +62,7 @@ a {
 }
 
 .page {
-  width: min(100% - 2rem, 42rem);
+  width: min(100% - 2rem, 46rem);
   margin: 0 auto;
   padding: 2.6rem 0 4rem;
 }
@@ -134,12 +133,19 @@ a {
 /* ------------------------------------------------------------------ thesis */
 
 .thesis {
-  margin: 2.4rem 0 1.6rem;
+  margin: 2.4rem 0 0.55rem;
   font-family: var(--display);
   font-size: clamp(1.5rem, 5.4vw, 2.1rem);
   font-weight: 600;
   line-height: 1.28;
   letter-spacing: 0.01em;
+}
+
+.lede {
+  margin: 0 0 1.6rem;
+  max-width: 38rem;
+  color: var(--ink-2);
+  font-size: 0.92rem;
 }
 
 /* ------------------------------------------------------------------ ticket */
@@ -163,26 +169,6 @@ a {
 
 .stub--collect.is-in {
   animation: reveal 260ms cubic-bezier(0.22, 0.7, 0.2, 1) both;
-}
-
-.eyebrow {
-  margin: 0 0 0.9rem;
-  display: flex;
-  align-items: baseline;
-  gap: 0.55rem;
-  font-family: var(--mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--ink-2);
-}
-
-.eyebrow-no {
-  font-family: var(--display);
-  font-size: 1.05rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--ink);
 }
 
 /* ------------------------------------------------------------- perforation */
@@ -267,6 +253,7 @@ a {
   font-size: 1.1rem;
   font-weight: 600;
   letter-spacing: 0.02em;
+  word-break: break-all;
 }
 
 .drop-meta {
@@ -274,6 +261,81 @@ a {
   font-size: 0.72rem;
   color: var(--ink-2);
   word-break: break-all;
+}
+
+/* ---------------------------------------------------------------- settings */
+
+.settings {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px dashed var(--rule);
+  display: grid;
+  gap: 0.45rem;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  flex-wrap: wrap;
+}
+
+.field-label {
+  font-family: var(--display);
+  font-size: 0.98rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.chars {
+  width: 10.5rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.95rem;
+  text-align: right;
+}
+
+.chars:focus-visible {
+  border-color: var(--ink);
+}
+
+.plan {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  line-height: 1.6;
+  color: var(--ink-2);
+  word-break: break-word;
+}
+
+.plan.is-bad {
+  color: var(--stamp);
+}
+
+.plan-fix {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.plan-fix:hover {
+  color: var(--stamp);
+}
+
+.plan-fix[hidden] {
+  display: none;
 }
 
 /* ---------------------------------------------------------------- progress */
@@ -302,33 +364,35 @@ a {
   color: var(--stamp);
 }
 
-/* ------------------------------------------------------------------ pickup */
-
-.pickup {
-  display: flex;
-  gap: 0.5rem;
-}
-
-.pickup-link {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 0.6rem 0.7rem;
-  border: 1px solid var(--rule);
-  border-radius: 2px;
-  background: #fff;
-  color: var(--ink);
+.notice--inline {
+  margin-top: 0.8rem;
   font-family: var(--mono);
-  font-size: 0.78rem;
+  font-size: 0.75rem;
 }
 
-.pickup-link:focus-visible {
-  border-color: var(--ink);
+/* ----------------------------------------------------------------- results */
+
+.result-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
 }
 
-.ticket.is-dead .pickup-link {
+.result-summary {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.6;
   color: var(--ink-2);
-  text-decoration: line-through;
-  text-decoration-color: var(--stamp);
+  word-break: break-all;
+}
+
+.result-actions {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
 }
 
 .button {
@@ -343,7 +407,7 @@ a {
   font-weight: 600;
   letter-spacing: 0.06em;
   cursor: pointer;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
 .button:hover {
@@ -358,143 +422,82 @@ a {
   cursor: not-allowed;
 }
 
-.pickup-meta {
-  margin: 0.8rem 0 0;
-  font-family: var(--mono);
-  font-size: 0.72rem;
-  color: var(--ink-2);
-  word-break: break-all;
+.button--ghost {
+  background: transparent;
+  color: var(--ink);
 }
 
-/* ------------------------------------------------------- split-flap  clock */
+.button--ghost:hover {
+  background: var(--ink);
+  color: var(--sheet);
+}
 
-.clock {
+.button--sm {
+  padding: 0.38rem 0.7rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+}
+
+.button.is-done {
+  border-color: var(--live);
+  background: var(--live);
+  color: #fff;
+}
+
+.button--ghost.is-done:hover {
+  background: var(--live);
+  color: #fff;
+}
+
+/* ---------------------------------------------------------------- segments */
+
+.segments {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.segment {
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.62);
+}
+
+.segment-head {
   display: flex;
   align-items: center;
-  gap: 0.9rem;
-  margin-top: 1rem;
-  padding: 0.75rem 0.9rem;
-  border-radius: 2px;
-  background: linear-gradient(180deg, var(--panel), var(--panel-2));
-  box-shadow: inset 0 0 0 1px #2c353b;
+  gap: 0.6rem;
+  padding: 0.45rem 0.65rem;
 }
 
-.clock-label {
-  margin: 0;
-  flex: 0 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
+.segment-no {
+  font-family: var(--display);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
 }
 
-.clock-label-cn {
-  font-size: 1.2rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: #d5dcd9;
-}
-
-.clock-label-en {
+.segment-meta {
+  margin-right: auto;
   font-family: var(--mono);
   font-size: 0.7rem;
-  letter-spacing: 0.3em;
-  color: #7d8a90;
+  color: var(--ink-2);
+  word-break: break-word;
 }
 
-.flap {
-  display: flex;
-  align-items: center;
-  gap: 0.28rem;
-  margin-left: auto;
-}
-
-.flap-cell {
-  position: relative;
-  width: clamp(2.3rem, 13vw, 3rem);
-  height: clamp(3rem, 17vw, 3.9rem);
-  display: grid;
-  place-items: center;
-  perspective: 320px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, #262f34 0 49.6%, #171d21 50.4% 100%);
-  box-shadow: inset 0 0 0 1px #333d43, 0 2px 0 #0b0e10;
-  overflow: hidden;
-}
-
-.flap-cell::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  height: 1px;
-  background: rgba(0, 0, 0, 0.7);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.06);
-}
-
-.flap-digit {
-  font-family: var(--mono);
-  font-size: clamp(1.7rem, 9vw, 2.3rem);
-  font-weight: 700;
-  line-height: 1;
-  color: #eef0eb;
-  font-variant-numeric: tabular-nums;
-}
-
-.flap-digit.is-flipping {
-  animation: flap 170ms cubic-bezier(0.3, 0.8, 0.4, 1);
-}
-
-.flap-colon {
-  display: flex;
-  flex-direction: column;
-  gap: 0.42rem;
-  padding: 0 0.05rem;
-}
-
-.flap-colon i {
-  width: 0.24rem;
-  height: 0.24rem;
-  border-radius: 50%;
-  background: #6d7a80;
-}
-
-.clock.is-critical .flap-digit {
-  color: #f0b3a8;
-}
-
-.clock.is-critical .flap-cell {
-  box-shadow: inset 0 0 0 1px #6d2a22, 0 2px 0 #0b0e10;
-}
-
-.clock.is-dead .flap-digit {
-  color: #6d7a80;
-}
-
-.clock.is-dead .flap-cell {
-  background: linear-gradient(180deg, #1d2327 0 49.6%, #12171a 50.4% 100%);
-}
-
-/* ------------------------------------------------------------------- stamp */
-
-.stamp {
-  position: absolute;
-  left: 50%;
-  top: 3.4rem;
+.segment-preview {
   margin: 0;
-  padding: 0.28rem 0.85rem;
-  transform: translateX(-50%) rotate(-6deg);
-  border: 2px double var(--stamp);
-  /* Ink pressed onto the claim line: opaque enough that the struck-through URL
-     behind it does not fight the lettering. */
-  background: rgba(245, 246, 243, 0.9);
-  color: var(--stamp);
+  padding: 0.55rem 0.65rem;
+  border-top: 1px dashed var(--rule);
+  background: rgba(21, 25, 28, 0.03);
+  color: var(--ink-2);
   font-family: var(--mono);
-  font-size: 1rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  white-space: nowrap;
-  animation: stamp-down 260ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+  font-size: 0.7rem;
+  line-height: 1.55;
+  word-break: break-all;
+  white-space: pre-wrap;
 }
 
 /* -------------------------------------------------------------------- foot */
@@ -573,30 +576,6 @@ a {
   }
 }
 
-@keyframes flap {
-  from {
-    transform: rotateX(-72deg);
-    opacity: 0.3;
-  }
-
-  to {
-    transform: rotateX(0);
-    opacity: 1;
-  }
-}
-
-@keyframes stamp-down {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) rotate(-6deg) scale(1.5);
-  }
-
-  to {
-    opacity: 0.94;
-    transform: translateX(-50%) rotate(-6deg) scale(1);
-  }
-}
-
 @keyframes pulse {
   50% {
     opacity: 0.25;
@@ -615,35 +594,27 @@ a {
 }
 
 @media (max-width: 30rem) {
-  .pickup {
-    flex-direction: column;
+  .setting-row {
+    align-items: stretch;
   }
 
-  .button {
+  .chars {
     width: 100%;
   }
 
-  /* A label beside the digits leaves the readout no room at this width, so the
-     panel becomes two rows instead. */
-  .clock {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.55rem;
+  .result-actions {
+    width: 100%;
   }
 
-  .clock-label {
-    flex-direction: row;
-    align-items: baseline;
-    gap: 0.55rem;
+  .result-actions .button {
+    flex: 1 1 auto;
   }
 
-  .flap {
-    margin-left: 0;
-    align-self: flex-end;
+  .segment-head {
+    flex-wrap: wrap;
   }
 
-  .flap-cell {
-    width: 2.6rem;
-    height: 3.4rem;
+  .segment-meta {
+    margin-right: 0;
   }
 }

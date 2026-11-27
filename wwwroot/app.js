@@ -1,37 +1,41 @@
 'use strict';
 
-/* Paster — one page, one job: drop a file, get a link that dies in five minutes.
-   The countdown is driven by the server's expiry, not the visitor's clock,
-   because client clocks drift and the server is the only authority here. */
+/* 投影加载器 — drop a .litematic, the server hands back its Base64, and the
+   page cuts that string into chunks sized by the visitor. The upload itself is
+   thrown away server-side, so changing the chunk size re-splits locally and
+   never sends the file again. */
+
+const MAX_SEGMENTS_FALLBACK = 16;
 
 const els = {
   vitals: document.getElementById('vitals'),
   vitalsText: document.getElementById('vitalsText'),
-  ticket: document.getElementById('ticket'),
   drop: document.getElementById('drop'),
   file: document.getElementById('file'),
   dropMain: document.getElementById('dropMain'),
   dropMeta: document.getElementById('dropMeta'),
+  chars: document.getElementById('chars'),
+  plan: document.getElementById('plan'),
+  planFix: document.getElementById('planFix'),
   progress: document.getElementById('progress'),
   progressBar: document.getElementById('progressBar'),
   notice: document.getElementById('notice'),
+  perf: document.getElementById('perf'),
   collect: document.getElementById('collect'),
-  pickupLink: document.getElementById('pickupLink'),
-  copy: document.getElementById('copy'),
-  clock: document.querySelector('.clock'),
-  flap: document.getElementById('flap'),
-  pickupMeta: document.getElementById('pickupMeta'),
-  stamp: document.getElementById('stamp'),
+  resultSummary: document.getElementById('resultSummary'),
+  resultNotice: document.getElementById('resultNotice'),
+  segments: document.getElementById('segments'),
+  copyAll: document.getElementById('copyAll'),
+  download: document.getElementById('download'),
 };
 
 const DEFAULT_DROP_MAIN = els.dropMain.textContent;
 
-let limits = null;
+let limits = null;          // { maxFileBytes, maxSegments }
 let busy = false;
-let digits = [];
-let ticker = null;
-let remaining = 0;
-let current = null;          // { token, expiresAtUtc, name, size }
+let selectedFile = null;
+let encoded = null;         // { name, size, base64 }
+let rendered = [];          // chunks from the last successful render
 
 /* ------------------------------------------------------------------ format */
 
@@ -41,18 +45,39 @@ function fmtBytes(bytes) {
   return bytes + ' B';
 }
 
-function fmtClock(seconds) {
-  const whole = Math.max(0, Math.ceil(seconds));
-  const mm = String(Math.floor(whole / 60)).padStart(2, '0');
-  const ss = String(whole % 60).padStart(2, '0');
-  return mm + ss;
+function fmtInt(value) {
+  return value.toLocaleString('en-US');
 }
 
-function fmtSpoken(seconds) {
-  const whole = Math.max(0, Math.ceil(seconds));
-  const mm = Math.floor(whole / 60);
-  const ss = whole % 60;
-  return mm > 0 ? `剩余 ${mm} 分 ${ss} 秒` : `剩余 ${ss} 秒`;
+function maxSegments() {
+  return limits && limits.maxSegments ? limits.maxSegments : MAX_SEGMENTS_FALLBACK;
+}
+
+/* Base64 is 4 characters per 3 bytes plus padding, so the final length is known
+   before the upload starts — that is enough to preview the segment count. */
+function base64LengthOf(byteCount) {
+  return Math.ceil(byteCount / 3) * 4;
+}
+
+function currentChars() {
+  const raw = els.chars.value.trim();
+  if (!/^\d+$/.test(raw)) return null;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value > 0 ? value : null;
+}
+
+function splitInto(text, size) {
+  const chunks = [];
+  for (let offset = 0; offset < text.length; offset += size) {
+    chunks.push(text.slice(offset, offset + size));
+  }
+  return chunks;
+}
+
+function idleMeta() {
+  return limits
+    ? `支持 .litematic · 单文件 ≤ ${fmtBytes(limits.maxFileBytes)}`
+    : '投影大小需 ≤ 1 MiB';
 }
 
 /* ------------------------------------------------------------------ status */
@@ -72,13 +97,19 @@ function clearNotice() {
   els.notice.textContent = '';
 }
 
-function describeLimits() {
-  if (!limits) return '单文件 ≤ 1 MiB';
-  return `单文件 ≤ ${fmtBytes(limits.maxFileBytes)} · 剩余 ${fmtBytes(limits.freeBytes)} · 存活 ${fmtDuration(limits.ttlSeconds)}`;
+function showResultNotice(message) {
+  els.resultNotice.textContent = message;
+  els.resultNotice.hidden = false;
 }
 
-function fmtDuration(seconds) {
-  return seconds >= 60 ? `${Math.round(seconds / 60)} 分钟` : `${seconds} 秒`;
+function hideResultNotice() {
+  els.resultNotice.hidden = true;
+  els.resultNotice.textContent = '';
+}
+
+function setBusy(value) {
+  busy = value;
+  els.drop.classList.toggle('is-busy', value);
 }
 
 async function fetchJson(url, timeoutMs) {
@@ -100,57 +131,109 @@ async function loadHealth() {
     const { ok, body } = await fetchJson('/api/health', 60000);
     if (!ok || !body || body.status !== 'ok') throw new Error('health unavailable');
     limits = body;
-    setVitals('live', `剩余容量 ${fmtBytes(body.freeBytes)}`);
-    if (!busy) els.dropMeta.textContent = describeLimits();
+    setVitals('live', `单文件 ≤ ${fmtBytes(body.maxFileBytes)} · 上限 ${maxSegments()} 段`);
+    if (!busy && !selectedFile) els.dropMeta.textContent = idleMeta();
+    renderPlan();
   } catch {
     setVitals('waking', '正在唤醒服务器…');
-    els.dropMeta.textContent = '系统启动需要十几秒';
+    if (!busy && !selectedFile) els.dropMeta.textContent = '系统启动需要十几秒';
     setTimeout(loadHealth, 5000);
   }
 }
 
-/* ------------------------------------------------------------------ upload */
+/* -------------------------------------------------------- segment planning */
 
-function setBusy(value) {
-  busy = value;
-  els.drop.classList.toggle('is-busy', value);
+function renderPlan() {
+  const chars = currentChars();
+  const length = encoded
+    ? encoded.base64.length
+    : selectedFile
+      ? base64LengthOf(selectedFile.size)
+      : null;
+  const cap = maxSegments();
+
+  els.plan.classList.remove('is-bad');
+  els.planFix.hidden = true;
+
+  if (length === null) {
+    els.plan.textContent = `最多 ${cap} 段 · 选择文件后预览分段`;
+    return;
+  }
+
+  if (chars === null) {
+    els.plan.textContent = '每段字符数需要是大于 0 的整数。';
+    els.plan.classList.add('is-bad');
+    return;
+  }
+
+  const count = Math.ceil(length / chars);
+  if (count > cap) {
+    const need = Math.ceil(length / cap);
+    els.plan.textContent = `共 ${fmtInt(length)} 字符，按每段 ${fmtInt(chars)} 字符会拆成 ${fmtInt(count)} 段，超过 ${cap} 段上限；每段至少 ${fmtInt(need)} 字符。`;
+    els.plan.classList.add('is-bad');
+    els.planFix.textContent = `改为 ${fmtInt(need)} 字符/段`;
+    els.planFix.dataset.chars = String(need);
+    els.planFix.hidden = false;
+    return;
+  }
+
+  els.plan.textContent = `Base64 共 ${fmtInt(length)} 字符 · 拆成 ${fmtInt(count)} 段（每段 ≤ ${fmtInt(chars)} 字符，上限 ${cap} 段）`;
 }
 
-function upload(file) {
+/* ------------------------------------------------------------------ upload */
+
+function convert(file) {
   if (!file || busy) return;
 
   clearNotice();
   els.drop.classList.remove('is-over');
-  els.file.value = '';
 
   const name = file.name || '';
   if (!name.toLowerCase().endsWith('.litematic')) {
-    showNotice('只允许上传 .litematic 投影文件');
+    showNotice('只支持 .litematic 投影文件。');
     return;
   }
-  if (limits && file.size > limits.maxFileBytes) {
-    showNotice(`这个文件 ${fmtBytes(file.size)}，超过 ${fmtBytes(limits.maxFileBytes)} 上限`);
+  if (file.size === 0) {
+    showNotice('这个文件是空的，换一个再试。');
     return;
   }
+  const cap = limits && limits.maxFileBytes;
+  if (cap && file.size > cap) {
+    showNotice(`这个文件 ${fmtBytes(file.size)}，超过 ${fmtBytes(cap)} 上限。`);
+    return;
+  }
+
+  selectedFile = file;
+  encoded = null;
+  rendered = [];
+  els.perf.hidden = true;
+  els.collect.hidden = true;
+  els.segments.textContent = '';
+  els.copyAll.disabled = true;
+  els.download.disabled = true;
+  hideResultNotice();
 
   const form = new FormData();
   form.append('file', file, file.name);
 
   const xhr = new XMLHttpRequest();
-  xhr.open('POST', '/api/upload');
+  xhr.open('POST', '/api/encode');
   xhr.responseType = 'json';
 
   setBusy(true);
-  els.dropMain.textContent = `正在上传 ${file.name}`;
-  els.dropMeta.textContent = fmtBytes(file.size) + ' · 0%';
+  els.dropMain.textContent = `正在转换 ${name}`;
+  els.dropMeta.textContent = `${fmtBytes(file.size)} · 0%`;
   els.progress.hidden = false;
   els.progressBar.style.width = '0%';
+  renderPlan();
 
   xhr.upload.addEventListener('progress', (event) => {
     if (!event.lengthComputable) return;
     const percent = Math.round((event.loaded / event.total) * 100);
     els.progressBar.style.width = percent + '%';
-    els.dropMeta.textContent = fmtBytes(file.size) + ' · ' + percent + '%';
+    els.dropMeta.textContent = percent >= 100
+      ? `${fmtBytes(file.size)} · 正在转换…`
+      : `${fmtBytes(file.size)} · ${percent}%`;
   });
 
   xhr.addEventListener('load', () => {
@@ -159,197 +242,197 @@ function upload(file) {
     setBusy(false);
 
     const body = xhr.response;
-    if (xhr.status === 201 && body && body.url) {
-      els.dropMain.textContent = '上传成功';
-      document.querySelector('.stub--deposit').hidden = true;
-      els.dropMeta.textContent = describeLimits();
-      setTimeout(() => { els.dropMain.textContent = DEFAULT_DROP_MAIN; }, 2500);
-      showTicket(body);
+    if (xhr.status === 200 && body && typeof body.base64 === 'string') {
+      encoded = {
+        name: typeof body.name === 'string' && body.name ? body.name : name,
+        size: typeof body.size === 'number' ? body.size : file.size,
+        base64: body.base64,
+      };
+      els.dropMain.textContent = encoded.name;
+      els.dropMeta.textContent = `${fmtBytes(encoded.size)} · 点击更换文件`;
+      renderPlan();
+      renderSegments(true);
       return;
     }
 
+    resetSelection();
     showNotice(messageFor(xhr.status, body));
   });
 
   xhr.addEventListener('error', () => {
     els.progress.hidden = true;
+    els.progressBar.style.width = '0%';
     setBusy(false);
-    els.dropMain.textContent = DEFAULT_DROP_MAIN;
-    els.dropMeta.textContent = describeLimits();
-    showNotice('链接服务器错误');
+    resetSelection();
+    showNotice('连接服务器失败，请稍后再试。');
   });
 
   xhr.send(form);
 }
 
+function resetSelection() {
+  selectedFile = null;
+  encoded = null;
+  rendered = [];
+  els.dropMain.textContent = DEFAULT_DROP_MAIN;
+  els.dropMeta.textContent = idleMeta();
+  els.perf.hidden = true;
+  els.collect.hidden = true;
+  els.segments.textContent = '';
+  els.copyAll.disabled = true;
+  els.download.disabled = true;
+  hideResultNotice();
+  renderPlan();
+}
+
 function messageFor(status, body) {
   if (body && typeof body.error === 'string') return body.error;
-  if (status === 413) return '文件超过上限';
-  if (status === 507) return '暂存空间已满，等已有ID过期后再试';
-  if (status === 400) return '没有收到文件，请重新选择一个非空文件';
-  return `上传失败（HTTP ${status || '无响应'}）。稍后再试`;
+  if (status === 413) return '文件超过上限。';
+  if (status === 400) return '没有收到有效的投影文件，请重新选择。';
+  return `转换失败（HTTP ${status || '无响应'}）。稍后再试。`;
 }
 
-/* --------------------------------------------------------------- the ticket */
+/* ------------------------------------------------------- segment rendering */
 
-function showTicket(data) {
-  current = {
-    token: data.token,
-    expiresAtUtc: data.expiresAtUtc,
-    name: data.name,
-    size: data.size,
-  };
+function renderSegments(reveal) {
+  els.segments.textContent = '';
+  rendered = [];
+  els.copyAll.disabled = true;
+  els.download.disabled = true;
+  hideResultNotice();
 
-  els.pickupLink.value = data.token;
-  els.copy.disabled = false;
-  els.copy.textContent = '复制ID';
-  els.stamp.hidden = true;
-  els.ticket.classList.remove('is-dead');
+  if (!encoded) {
+    els.perf.hidden = true;
+    els.collect.hidden = true;
+    return;
+  }
+
+  els.perf.hidden = false;
   els.collect.hidden = false;
-  els.collect.classList.remove('is-in');
-  void els.collect.offsetWidth;
-  els.collect.classList.add('is-in');
-
-  if (limits) {
-    limits.freeBytes = data.freeBytes;
-    setVitals('live', `剩余容量 ${fmtBytes(data.freeBytes)}`);
+  if (reveal) {
+    els.collect.classList.remove('is-in');
+    void els.collect.offsetWidth;
+    els.collect.classList.add('is-in');
   }
 
-  startCountdown(data.expiresInSeconds, data.token);
-}
+  const chars = currentChars();
+  const cap = maxSegments();
+  const total = encoded.base64.length;
 
-function startCountdown(seconds, token) {
-  const total = Math.max(0, seconds);
-  const startedAt = performance.now();
-  let lastSync = startedAt;
-
-  els.clock.classList.remove('is-dead', 'is-critical');
-  renderPickupMeta(total);
-
-  if (ticker) clearInterval(ticker);
-
-  const paint = () => {
-    remaining = total - (performance.now() - startedAt) / 1000;
-    if (remaining <= 0) {
-      expire();
-      return;
-    }
-
-    els.clock.classList.toggle('is-critical', remaining <= 60);
-    drawFlap(fmtClock(remaining));
-    els.flap.setAttribute('aria-label', fmtSpoken(remaining));
-
-    if (performance.now() - lastSync > 15000) {
-      lastSync = performance.now();
-      syncStatus(token);
-    }
-  };
-
-  paint();
-  ticker = setInterval(paint, 250);
-}
-
-function renderPickupMeta(totalSeconds) {
-  const parts = [];
-  if (current) parts.push(current.name, fmtBytes(current.size));
-  parts.push(`${fmtDuration(totalSeconds)}后自动删除`);
-  els.pickupMeta.textContent = parts.join(' · ');
-}
-
-function expire(reason) {
-  if (ticker) {
-    clearInterval(ticker);
-    ticker = null;
+  if (chars === null) {
+    els.resultSummary.textContent = `${encoded.name} · Base64 ${fmtInt(total)} 字符`;
+    showResultNotice('每段字符数无效，请填写大于 0 的整数。');
+    return;
   }
 
-  els.clock.classList.remove('is-critical');
-  els.clock.classList.add('is-dead');
-  els.ticket.classList.add('is-dead');
-  els.copy.disabled = true;
-  els.stamp.hidden = false;
-  drawFlap('0000');
-  els.flap.setAttribute('aria-label', '已到期，文件已删除');
-  els.pickupMeta.textContent = reason || 'ID已作废，文件已从服务器删除';
-  current = null;
-  loadHealth();
-}
+  const count = Math.ceil(total / chars);
+  if (count > cap) {
+    els.resultSummary.textContent = `${encoded.name} · Base64 ${fmtInt(total)} 字符`;
+    showResultNotice(`当前每段字符数会拆成 ${fmtInt(count)} 段，超过 ${cap} 段上限；请调大每段字符数。`);
+    return;
+  }
 
-async function syncStatus(token) {
-  try {
-    const { body } = await fetchJson(`/api/status/${encodeURIComponent(token)}`, 20000);
-    if (!body) return;
-    if (!body.exists) {
-      if (!els.ticket.classList.contains('is-dead')) expire();
-      return;
-    }
-    // Trust the server's remaining time over our own arithmetic.
-    if (typeof body.expiresInSeconds === 'number' && Math.abs(body.expiresInSeconds - remaining) > 2) {
-      startCountdown(body.expiresInSeconds, token);
-    }
-  } catch {
-    // A missed poll is not worth telling the visitor about; the timer keeps running.
+  const chunks = splitInto(encoded.base64, chars);
+  rendered = chunks;
+
+  els.resultSummary.textContent =
+    `${encoded.name} · ${fmtBytes(encoded.size)} · Base64 ${fmtInt(total)} 字符 · ${fmtInt(chunks.length)} 段`;
+
+  chunks.forEach((chunk, index) => {
+    els.segments.append(buildSegmentRow(chunk, index + 1, chunks.length));
+  });
+
+  els.copyAll.disabled = false;
+  els.download.disabled = false;
+
+  if (reveal) {
+    els.collect.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 }
 
-/* ---------------------------------------------------- split-flap rendering */
+function buildSegmentRow(chunk, index, total) {
+  const item = document.createElement('li');
+  item.className = 'segment';
 
-function buildFlap() {
-  els.flap.textContent = '';
-  digits = [];
+  const head = document.createElement('div');
+  head.className = 'segment-head';
 
-  for (let index = 0; index < 4; index++) {
-    const cell = document.createElement('span');
-    cell.className = 'flap-cell';
-    const digit = document.createElement('span');
-    digit.className = 'flap-digit';
-    digit.textContent = '0';
-    cell.append(digit);
-    els.flap.append(cell);
-    digits.push(digit);
+  const number = document.createElement('span');
+  number.className = 'segment-no';
+  number.textContent = String(index).padStart(2, '0');
 
-    if (index === 1) {
-      const colon = document.createElement('span');
-      colon.className = 'flap-colon';
-      colon.setAttribute('aria-hidden', 'true');
-      colon.append(document.createElement('i'), document.createElement('i'));
-      els.flap.append(colon);
-    }
-  }
+  const meta = document.createElement('span');
+  meta.className = 'segment-meta';
+  meta.textContent = `${fmtInt(chunk.length)} 字符 · 第 ${fmtInt(index)} / ${fmtInt(total)} 段`;
+
+  const copy = document.createElement('button');
+  copy.className = 'button button--sm button--ghost';
+  copy.type = 'button';
+  copy.textContent = '复制';
+  copy.setAttribute('aria-label', `复制第 ${index} 段`);
+  copy.addEventListener('click', () => copyText(chunk, copy, '复制'));
+
+  head.append(number, meta, copy);
+
+  const preview = document.createElement('pre');
+  preview.className = 'segment-preview';
+  preview.textContent = previewOf(chunk);
+
+  item.append(head, preview);
+  return item;
 }
 
-function drawFlap(text) {
-  for (let index = 0; index < digits.length; index++) {
-    const digit = digits[index];
-    const next = text[index];
-    if (digit.textContent === next) continue;
-    digit.textContent = next;
-    digit.classList.remove('is-flipping');
-    void digit.offsetWidth;
-    digit.classList.add('is-flipping');
-  }
+function previewOf(chunk) {
+  if (chunk.length <= 200) return chunk;
+  return chunk.slice(0, 152) + '…' + chunk.slice(-32);
 }
 
 /* --------------------------------------------------------------- clipboard */
 
-async function copyLink() {
-  const value = current?.token;
-  if (!value) return;
-
+async function copyText(text, button, label) {
   try {
-    await navigator.clipboard.writeText(value);
-    els.copy.textContent = '已复制';
-    setTimeout(() => {
-      els.copy.textContent = '复制ID';
-    }, 1600);
+    await navigator.clipboard.writeText(text);
+    clearNotice();
+    flashButton(button, label);
   } catch {
-    showNotice('复制失败，请手动复制');
+    showNotice('复制失败，请用「下载 TXT」保存后手动复制。');
   }
 }
+
+function flashButton(button, label) {
+  if (!button.dataset.label) button.dataset.label = label;
+  button.textContent = '已复制';
+  button.classList.add('is-done');
+  clearTimeout(button.copyTimer);
+  button.copyTimer = setTimeout(() => {
+    button.textContent = button.dataset.label;
+    button.classList.remove('is-done');
+  }, 1600);
+}
+
+function downloadAll() {
+  if (!encoded || rendered.length === 0) return;
+
+  const stem = (encoded.name || 'projection')
+    .replace(/\.litematic$/i, '')
+    .replace(/[\\/:*?"<>|]/g, '_');
+  const blob = new Blob([rendered.join('\n\n') + '\n'], { type: 'text/plain;charset=utf-8' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `${stem}-base64.txt`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+}
+
 /* ------------------------------------------------------------------ wiring */
 
-buildFlap();
-
-els.file.addEventListener('change', () => upload(els.file.files && els.file.files[0]));
+els.file.addEventListener('change', () => {
+  const file = els.file.files && els.file.files[0];
+  els.file.value = '';
+  convert(file);
+});
 
 ['dragenter', 'dragover'].forEach((type) => {
   els.drop.addEventListener(type, (event) => {
@@ -366,14 +449,26 @@ els.drop.addEventListener('drop', (event) => {
   event.preventDefault();
   els.drop.classList.remove('is-over');
   const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
-  upload(file);
+  convert(file);
 });
 
-els.copy.addEventListener('click', copyLink);
-els.pickupLink.addEventListener('focus', () => els.pickupLink.select());
-
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && current) syncStatus(current.token);
+els.chars.addEventListener('input', () => {
+  renderPlan();
+  if (encoded) renderSegments(false);
 });
+
+els.planFix.addEventListener('click', () => {
+  const value = els.planFix.dataset.chars;
+  if (!value) return;
+  els.chars.value = value;
+  renderPlan();
+  if (encoded) renderSegments(false);
+});
+
+els.copyAll.addEventListener('click', () => {
+  if (encoded) copyText(encoded.base64, els.copyAll, '复制全部');
+});
+
+els.download.addEventListener('click', downloadAll);
 
 loadHealth();

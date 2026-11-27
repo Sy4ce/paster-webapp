@@ -37,8 +37,6 @@ jobs:
         run: |
           set -euo pipefail
           export ASPNETCORE_URLS=http://127.0.0.1:5099
-          export PASTER_STORAGE_ROOT="$RUNNER_TEMP/data"
-          export PASTER_MAX_TOTAL_BYTES=4194304
           dotnet "$RUNNER_TEMP/publish/Paster.dll" &
           app=$!
           trap 'kill $app' EXIT

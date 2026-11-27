@@ -4,8 +4,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Paster · StructureLoader</title>
-  <meta name="description" content="网易我的世界基岩版投影加载器专用投影上传网站">
+  <title>投影加载器 · Base64 分段</title>
+  <meta name="description" content="上传 .litematic 投影文件，转换为 Base64，并按每段字符数拆成最多 16 段。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2315191c'/%3E%3Cpath d='M7 10h18M7 16h18M7 22h11' stroke='%23f5f6f3' stroke-width='2.4' stroke-linecap='square'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/app.css">
 </head>
@@ -24,19 +24,27 @@
       </p>
     </header>
 
-    <p class="thesis">请上传你的投影文件</p>
+    <p class="thesis">上传投影，取出 Base64 分段</p>
+    <p class="lede">选定一个 .litematic 文件，服务器会将它转成 Base64；再按你填写的每段字符数切开，最多 16 段。</p>
 
-    <section class="ticket" id="ticket" aria-label="寄存单">
+    <section class="ticket" id="ticket" aria-label="投影转换">
 
       <div class="stub stub--deposit">
-        <!--<p class="eyebrow"><span class="eyebrow-no">01</span></p>-->
-
         <label class="drop" id="drop">
           <input class="sr-only" type="file" id="file" accept=".litematic">
           <span class="drop-icon" aria-hidden="true"></span>
-          <span class="drop-main" id="dropMain">拖入文件，或点击选择</span>
+          <span class="drop-main" id="dropMain">拖入 .litematic，或点击选择</span>
           <span class="drop-meta" id="dropMeta">投影大小需 ≤ 1 MiB</span>
         </label>
+
+        <div class="settings">
+          <div class="setting-row">
+            <label class="field-label" for="chars">每段字符数</label>
+            <input class="chars" id="chars" type="number" inputmode="numeric" min="1" step="1" value="100000" autocomplete="off">
+          </div>
+          <p class="plan" id="plan" aria-live="polite">最多 16 段 · 选择文件后预览分段</p>
+          <button class="plan-fix" id="planFix" type="button" hidden></button>
+        </div>
 
         <div class="progress" id="progress" hidden>
           <div class="progress-bar" id="progressBar"></div>
@@ -45,30 +53,25 @@
         <p class="notice" id="notice" role="status" hidden></p>
       </div>
 
-      <div class="perf" aria-hidden="true">
+      <div class="perf" id="perf" aria-hidden="true" hidden>
         <span class="notch notch--left"></span>
         <span class="notch notch--right"></span>
       </div>
 
       <div class="stub stub--collect" id="collect" hidden>
-        <!--<p class="eyebrow"><span class="eyebrow-no">02</span></p>-->
+        <h2 class="sr-only">分段结果</h2>
 
-        <div class="pickup">
-          <input class="pickup-link" id="pickupLink" readonly aria-label="取件链接">
-          <button class="button" id="copy" type="button">复制链接</button>
+        <div class="result-head">
+          <p class="result-summary" id="resultSummary"></p>
+          <div class="result-actions">
+            <button class="button button--sm" id="copyAll" type="button" disabled>复制全部</button>
+            <button class="button button--sm button--ghost" id="download" type="button" disabled>下载 TXT</button>
+          </div>
         </div>
 
-        <div class="clock">
-          <p class="clock-label">
-            <span class="clock-label-cn">剩余时间</span>
-            <span class="clock-label-en">TIME LEFT</span>
-          </p>
-          <div class="flap" id="flap" role="timer" aria-live="off"></div>
-        </div>
+        <p class="notice notice--inline" id="resultNotice" role="status" hidden></p>
 
-        <p class="pickup-meta" id="pickupMeta"></p>
-
-        <p class="stamp" id="stamp" hidden>已 过 期</p>
+        <ol class="segments" id="segments"></ol>
       </div>
 
     </section>

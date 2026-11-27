@@ -3,9 +3,6 @@ bin/
 obj/
 publish/
 
-# local runtime data (uploaded files)
-data/
-
 # local tooling / scratch (must never be committed)
 .tools/
 .azconfig/
