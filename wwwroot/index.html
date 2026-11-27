@@ -41,7 +41,7 @@
             <label class="field-label" for="chars">每段字符数</label>
             <input class="chars" id="chars" type="number" inputmode="numeric" min="1" step="1" value="5000" autocomplete="off">
           </div>
-          <p class="plan" id="plan" aria-live="polite">最多 16 段 · 选择文件后预览分段</p>
+          <p class="plan" id="plan" aria-live="polite">最多可分配 16 段</p>
           <button class="plan-fix" id="planFix" type="button" hidden></button>
         </div>
 
@@ -63,8 +63,8 @@
         <div class="result-head">
           <p class="result-summary" id="resultSummary"></p>
           <div class="result-actions">
-            <button class="button button--sm" id="copyAll" type="button" disabled>复制全部</button>
-            <button class="button button--sm button--ghost" id="download" type="button" disabled>下载 TXT</button>
+            <!-- <button class="button button--sm" id="copyAll" type="button" disabled>复制全部</button>
+            <button class="button button--sm button--ghost" id="download" type="button" disabled>下载 TXT</button> -->
           </div>
         </div>
 

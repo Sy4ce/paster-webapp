@@ -25,8 +25,6 @@ const els = {
   resultSummary: document.getElementById('resultSummary'),
   resultNotice: document.getElementById('resultNotice'),
   segments: document.getElementById('segments'),
-  copyAll: document.getElementById('copyAll'),
-  download: document.getElementById('download'),
 };
 
 const DEFAULT_DROP_MAIN = els.dropMain.textContent;
@@ -209,8 +207,6 @@ function convert(file) {
   els.perf.hidden = true;
   els.collect.hidden = true;
   els.segments.textContent = '';
-  els.copyAll.disabled = true;
-  els.download.disabled = true;
   hideResultNotice();
 
   const form = new FormData();
@@ -279,8 +275,6 @@ function resetSelection() {
   els.perf.hidden = true;
   els.collect.hidden = true;
   els.segments.textContent = '';
-  els.copyAll.disabled = true;
-  els.download.disabled = true;
   hideResultNotice();
   renderPlan();
 }
@@ -297,8 +291,6 @@ function messageFor(status, body) {
 function renderSegments(reveal) {
   els.segments.textContent = '';
   rendered = [];
-  els.copyAll.disabled = true;
-  els.download.disabled = true;
   hideResultNotice();
 
   if (!encoded) {
@@ -336,14 +328,12 @@ function renderSegments(reveal) {
   rendered = chunks;
 
   els.resultSummary.textContent =
-    `${encoded.name} · ${fmtBytes(encoded.size)} · Base64 ${fmtInt(total)} 字符 · ${fmtInt(chunks.length)} 段`;
+    `${encoded.name} · ${fmtBytes(encoded.size)} · ${fmtInt(chunks.length)} 段`;
 
   chunks.forEach((chunk, index) => {
     els.segments.append(buildSegmentRow(chunk, index + 1, chunks.length));
   });
 
-  els.copyAll.disabled = false;
-  els.download.disabled = false;
 
   if (reveal) {
     els.collect.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -363,7 +353,7 @@ function buildSegmentRow(chunk, index, total) {
 
   const meta = document.createElement('span');
   meta.className = 'segment-meta';
-  meta.textContent = `${fmtInt(chunk.length)} 字符 · 第 ${fmtInt(index)} / ${fmtInt(total)} 段`;
+  meta.textContent = `${fmtInt(chunk.length)} 字符`;
 
   const copy = document.createElement('button');
   copy.className = 'button button--sm button--ghost';
@@ -464,11 +454,5 @@ els.planFix.addEventListener('click', () => {
   renderPlan();
   if (encoded) renderSegments(false);
 });
-
-els.copyAll.addEventListener('click', () => {
-  if (encoded) copyText(encoded.base64, els.copyAll, '复制全部');
-});
-
-els.download.addEventListener('click', downloadAll);
 
 loadHealth();
